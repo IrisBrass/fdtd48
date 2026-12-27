@@ -1,0 +1,10 @@
+# Local auditions & temporary simulation binaries
+audition_*.wav
+hofner_*.wav
+*.fdtd48
+*.raw32
+*.exe
+*.obj
+*.lib
+*.exp
+__pycache__/
