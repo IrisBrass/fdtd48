@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>fdtd48 — 48 kHz 3D Acoustic FDTD Chamber Auditioner</title>
 <meta name="description" content="Real-time browser convolution auditioner for fdtd48: six 48 kHz 24-bit CC0 impulse responses simulated directly via 3D CUDA FDTD.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23121417'/><path d='M4 16 Q10 4 16 16 T28 16' fill='none' stroke='%23c99a49' stroke-width='3' stroke-linecap='round'/></svg>">
 <style>
   :root {
     --bg: #121417;
@@ -442,9 +443,11 @@
   .plot-block:last-child { margin-bottom: 0; }
   .plot-head {
     display: flex;
+    flex-wrap: wrap;
     justify-content: space-between;
     align-items: baseline;
-    margin-bottom: 6px;
+    gap: 6px 12px;
+    margin-bottom: 8px;
     font-family: var(--mono);
     font-size: 11px;
     color: var(--muted);
@@ -453,6 +456,7 @@
     display: flex;
     gap: 12px;
     font-size: 11px;
+    white-space: nowrap;
   }
   .dot {
     display: inline-block;
@@ -465,7 +469,7 @@
 
   canvas {
     width: 100%;
-    height: 165px;
+    height: 215px;
     display: block;
     background: #0e1013;
     border: 1px solid var(--border);
@@ -576,7 +580,7 @@
             <span><i class="dot" style="background:var(--oxide);"></i>Peak Arrival</span>
           </span>
         </div>
-        <canvas id="irCanvas" width="640" height="190"></canvas>
+        <canvas id="irCanvas" width="640" height="235"></canvas>
       </div>
 
       <div class="plot-block">
@@ -587,7 +591,7 @@
             <span><i class="dot" style="background:var(--oxide);"></i>EDT (s)</span>
           </span>
         </div>
-        <canvas id="rtCanvas" width="640" height="190"></canvas>
+        <canvas id="rtCanvas" width="640" height="235"></canvas>
       </div>
     </div>
   </section>
@@ -1337,7 +1341,7 @@ function drawIRCanvas(plot, chamber) {
   ctx.setLineDash([]);
   ctx.fillStyle = "#c75c42";
   ctx.textAlign = "left";
-  ctx.fillText(`${chamber.directMs.toFixed(1)} ms`, Math.min(W - 64, arrX + 4), padT + 11);
+  ctx.fillText(`Peak ${chamber.directMs.toFixed(1)} ms`, Math.min(W - 92, arrX + 6), padT + ph - 6);
 }
 
 function drawRTChart(chamber) {
