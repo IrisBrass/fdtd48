@@ -1,0 +1,1534 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>fdtd48 — 48 kHz 3D Acoustic FDTD Chamber Auditioner</title>
+<meta name="description" content="Real-time browser convolution auditioner for fdtd48: six 48 kHz 24-bit CC0 impulse responses simulated directly via 3D CUDA FDTD.">
+<style>
+  :root {
+    --bg: #121417;
+    --panel: #181b20;
+    --panel-2: #1f232a;
+    --border: #2c323b;
+    --border-hi: #424a57;
+    --text: #e6e2d8;
+    --muted: #989388;
+    --dim: #69655d;
+    --brass: #c99a49;
+    --brass-soft: rgba(201, 154, 73, 0.14);
+    --oxide: #c75c42;
+    --oxide-soft: rgba(199, 92, 66, 0.15);
+    --teal: #5d9b94;
+    --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --serif: Georgia, "Iowan Old Style", "Times New Roman", serif;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  a { color: var(--brass); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+
+  .wrap {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 28px 20px 64px;
+  }
+
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 16px;
+    padding-bottom: 20px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 24px;
+  }
+
+  .title-block h1 {
+    margin: 0;
+    font-family: var(--mono);
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--text);
+  }
+
+  .title-block h1 span {
+    color: var(--brass);
+    font-weight: 400;
+  }
+
+  .subtitle {
+    margin: 6px 0 0;
+    color: var(--muted);
+    font-size: 14px;
+    max-width: 680px;
+  }
+
+  .header-links {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    font-family: var(--mono);
+    font-size: 12px;
+  }
+
+  .pill-link {
+    padding: 7px 12px;
+    border: 1px solid var(--border-hi);
+    border-radius: 4px;
+    color: var(--text);
+    background: var(--panel);
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .pill-link:hover {
+    border-color: var(--brass);
+    background: var(--panel-2);
+    text-decoration: none;
+  }
+
+  /* Transport & Control Deck */
+  .deck {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 18px 20px;
+    margin-bottom: 22px;
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 18px 22px;
+    align-items: center;
+  }
+
+  @media (max-width: 860px) {
+    .deck { grid-template-columns: 1fr; }
+  }
+
+  .transport-group {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  button {
+    font-family: var(--mono);
+    font-size: 13px;
+    cursor: pointer;
+    border-radius: 4px;
+    border: 1px solid var(--border-hi);
+    background: var(--panel-2);
+    color: var(--text);
+    padding: 9px 14px;
+    transition: all 0.14s ease;
+  }
+  button:hover:not(:disabled) {
+    border-color: var(--brass);
+    background: #272c35;
+  }
+  button:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .btn-play {
+    background: var(--brass);
+    color: #111316;
+    border-color: var(--brass);
+    font-weight: 700;
+    min-width: 112px;
+  }
+  .btn-play:hover:not(:disabled) {
+    background: #d8ab5a;
+    border-color: #d8ab5a;
+  }
+  .btn-play.playing {
+    background: var(--oxide);
+    border-color: var(--oxide);
+    color: #fff;
+  }
+
+  .btn-bypass.active {
+    background: var(--oxide-soft);
+    border-color: var(--oxide);
+    color: #f4a48f;
+  }
+
+  .sources-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .src-btn {
+    padding: 7px 11px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .src-btn.active {
+    border-color: var(--brass);
+    background: var(--brass-soft);
+    color: var(--text);
+  }
+
+  .mix-group {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+
+  .slider-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 148px;
+  }
+
+  .slider-head {
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+  .slider-head strong { color: var(--brass); font-weight: 600; }
+
+  input[type="range"] {
+    width: 100%;
+    accent-color: var(--brass);
+    cursor: pointer;
+    margin: 0;
+  }
+
+  .meter-bar {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  .meter-track {
+    flex: 1;
+    height: 6px;
+    background: #0d0f12;
+    border-radius: 3px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+  }
+  .meter-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, var(--teal) 0%, var(--brass) 75%, var(--oxide) 100%);
+    transition: width 0.05s linear;
+  }
+
+  .status-badge {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .status-badge.ready { color: var(--teal); }
+  .status-badge.loading { color: var(--brass); }
+  .status-badge.error { color: var(--oxide); }
+
+  /* Dropzone row */
+  .dropzone {
+    grid-column: 1 / -1;
+    border: 1px dashed var(--border-hi);
+    border-radius: 5px;
+    padding: 10px 14px;
+    background: #14171c;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    font-size: 12px;
+    color: var(--muted);
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .dropzone.dragover {
+    border-color: var(--brass);
+    background: var(--brass-soft);
+    color: var(--text);
+  }
+  .dropzone input[type="file"] { display: none; }
+  .drop-btn {
+    padding: 5px 10px;
+    font-size: 11px;
+  }
+
+  /* Chamber Selector Grid */
+  .section-label {
+    font-family: var(--mono);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--muted);
+    margin: 0 0 10px;
+  }
+
+  .chambers-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    margin-bottom: 22px;
+  }
+  @media (max-width: 900px) {
+    .chambers-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+  @media (max-width: 560px) {
+    .chambers-grid { grid-template-columns: 1fr; }
+  }
+
+  .chamber-card {
+    text-align: left;
+    padding: 14px 15px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s, transform 0.1s;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-family: var(--sans);
+  }
+  .chamber-card:hover {
+    border-color: var(--border-hi);
+    background: var(--panel-2);
+  }
+  .chamber-card.active {
+    border-color: var(--brass);
+    background: linear-gradient(180deg, rgba(201, 154, 73, 0.11) 0%, var(--panel) 100%);
+  }
+
+  .card-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+  }
+  .card-num {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--brass);
+  }
+  .card-rt {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .card-title {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text);
+  }
+  .card-meta {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--dim);
+  }
+
+  /* Inspector Panel */
+  .inspector {
+    display: grid;
+    grid-template-columns: 1.05fr 1.35fr;
+    gap: 16px;
+    margin-bottom: 24px;
+  }
+  @media (max-width: 920px) {
+    .inspector { grid-template-columns: 1fr; }
+  }
+
+  .card-box {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 18px 20px;
+  }
+
+  .inspector-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  .inspector-head h2 {
+    margin: 0;
+    font-size: 19px;
+    font-weight: 600;
+  }
+  .inspector-desc {
+    margin: 0 0 14px;
+    font-size: 13.5px;
+    color: var(--muted);
+  }
+
+  .schematic-wrap {
+    background: #0e1013;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 12px;
+    margin-bottom: 14px;
+  }
+  .schematic-wrap svg {
+    width: 100%;
+    height: 185px;
+    display: block;
+  }
+
+  .specs-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px 14px;
+    font-family: var(--mono);
+    font-size: 12px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+  }
+  .spec-k { color: var(--dim); display: block; font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; }
+  .spec-v { color: var(--text); }
+
+  .dl-row {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+  }
+  .dl-link {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    padding: 7px 11px;
+    border: 1px solid var(--border-hi);
+    border-radius: 4px;
+    background: var(--panel-2);
+    color: var(--text);
+  }
+  .dl-link:hover {
+    border-color: var(--brass);
+    text-decoration: none;
+  }
+
+  /* Canvases */
+  .plot-block {
+    margin-bottom: 16px;
+  }
+  .plot-block:last-child { margin-bottom: 0; }
+  .plot-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 6px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .legend {
+    display: flex;
+    gap: 12px;
+    font-size: 11px;
+  }
+  .dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    margin-right: 4px;
+    vertical-align: middle;
+  }
+
+  canvas {
+    width: 100%;
+    height: 165px;
+    display: block;
+    background: #0e1013;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+  }
+
+  footer {
+    margin-top: 32px;
+    padding-top: 18px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 10px;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--dim);
+  }
+  .kbd {
+    display: inline-block;
+    padding: 1px 5px;
+    border: 1px solid var(--border-hi);
+    border-radius: 3px;
+    background: var(--panel-2);
+    color: var(--muted);
+    font-size: 11px;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="title-block">
+      <h1>fdtd48 <span>/ 3D Acoustic Chamber Auditioner</span></h1>
+      <p class="subtitle">
+        Real-time Web Audio convolution through six 24-bit 48 kHz ORTF impulse responses simulated directly on 194M–346M voxel meshes (<code>dx = 7.29 mm</code>, 27-point IWB stencil, frequency-dependent boundary admittance, Stokes viscous air damping).
+      </p>
+    </div>
+    <div class="header-links">
+      <a class="pill-link" href="https://github.com/IrisBrass/fdtd48" target="_blank" rel="noopener">GitHub / CUDA Source</a>
+      <a class="pill-link" href="https://github.com/IrisBrass/fdtd48/releases" target="_blank" rel="noopener">v1.0.0 CC0 Pack</a>
+    </div>
+  </header>
+
+  <section class="deck" aria-label="Audio controls">
+    <div class="transport-group">
+      <button id="playBtn" class="btn-play" type="button">Play</button>
+      <button id="bypassBtn" class="btn-bypass" type="button" title="Toggle dry bypass (Key: B)">Dry Bypass</button>
+    </div>
+
+    <div class="sources-group" role="group" aria-label="Dry test source">
+      <button class="src-btn active" data-src="nylon" type="button">Nylon Motif (Em9)</button>
+      <button class="src-btn" data-src="transients" type="button">Rimshot &amp; Clap</button>
+      <button class="src-btn" data-src="brass" type="button">Bowed Low Brass</button>
+      <button class="src-btn" data-src="custom" id="customSrcBtn" type="button" disabled>User Audio</button>
+    </div>
+
+    <div class="mix-group">
+      <div class="slider-wrap">
+        <div class="slider-head"><span>Wet Mix</span><strong id="wetVal">55%</strong></div>
+        <input id="wetSlider" type="range" min="0" max="100" value="55">
+      </div>
+      <div class="slider-wrap" style="min-width:118px;">
+        <div class="slider-head"><span>Output</span><strong id="gainVal">0 dB</strong></div>
+        <input id="gainSlider" type="range" min="-12" max="6" value="0" step="1">
+      </div>
+    </div>
+
+    <div class="dropzone" id="dropzone">
+      <span id="dropLabel">Drop any local <code>.wav</code>, <code>.flac</code>, <code>.mp3</code>, or <code>.ogg</code> here to audition your own dry recording in-browser (zero upload).</span>
+      <div>
+        <input type="file" id="fileInput" accept="audio/*">
+        <button type="button" class="drop-btn" id="browseBtn">Choose Audio File</button>
+      </div>
+    </div>
+
+    <div class="meter-bar">
+      <span style="min-width:44px;">LEVEL</span>
+      <div class="meter-track"><div class="meter-fill" id="meterFill"></div></div>
+      <span class="status-badge" id="statusBadge">Click Play or pick a chamber</span>
+    </div>
+  </section>
+
+  <p class="section-label">Select Chamber (Keys 1–6) — 48 kHz ORTF Stereo Cardioid Pair (17 cm / 110°)</p>
+  <section class="chambers-grid" id="chambersGrid"></section>
+
+  <section class="inspector">
+    <div class="card-box">
+      <div class="inspector-head">
+        <div>
+          <p class="section-label" id="inspTag" style="margin-bottom:4px;">CHAMBER 01</p>
+          <h2 id="inspTitle">The Flooded Cistern</h2>
+        </div>
+      </div>
+      <p class="inspector-desc" id="inspDesc"></p>
+      <div class="schematic-wrap" id="schematicWrap"></div>
+      <div class="specs-grid" id="specsGrid"></div>
+      <div class="dl-row" id="dlRow"></div>
+    </div>
+
+    <div class="card-box">
+      <div class="plot-block">
+        <div class="plot-head">
+          <span>IMPULSE RESPONSE (ORTF L/R) &amp; SCHROEDER ENERGY DECAY CURVE</span>
+          <span class="legend">
+            <span><i class="dot" style="background:var(--brass);"></i>L / R IR</span>
+            <span><i class="dot" style="background:#e6e2d8;"></i>EDC (0 to -60 dB)</span>
+            <span><i class="dot" style="background:var(--oxide);"></i>Peak Arrival</span>
+          </span>
+        </div>
+        <canvas id="irCanvas" width="640" height="190"></canvas>
+      </div>
+
+      <div class="plot-block">
+        <div class="plot-head">
+          <span>MEASURED OCTAVE-BAND DECAY (125 Hz – 8 kHz, STOKES AIR DAMPING)</span>
+          <span class="legend">
+            <span><i class="dot" style="background:var(--brass);"></i>RT60 (s)</span>
+            <span><i class="dot" style="background:var(--oxide);"></i>EDT (s)</span>
+          </span>
+        </div>
+        <canvas id="rtCanvas" width="640" height="190"></canvas>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div>Engine: MIT License &middot; Impulse Responses: CC0 1.0 Public Domain &middot; Built by <a href="https://github.com/IrisBrass" target="_blank" rel="noopener">IrisBrass</a></div>
+    <div>Shortcuts: <span class="kbd">Space</span> Play/Stop &middot; <span class="kbd">B</span> Dry Bypass &middot; <span class="kbd">1</span>–<span class="kbd">6</span> Chambers</div>
+  </footer>
+</div>
+
+<script>
+const CHAMBERS = [
+  {
+    id: "cistern48",
+    num: "01",
+    name: "The Flooded Cistern",
+    dims: "7.4 × 4.6 × 3.9 m",
+    voxels: "345.7M (537×633×1017)",
+    throughput: "21.39 GVox/s",
+    materials: "Concrete barrel vault, 4 piers, brick alcoves, glassy water floor, damp stairwell exit",
+    desc: "Poured-concrete barrel vault resting over a mirror-flat water floor with four asymmetric piers and porous brick side alcoves. Direct arrival lands at 11.71 ms against an analytical 11.70 ms, giving tight early clarity before a warm, dark vault bloom.",
+    directMs: 11.71,
+    expectedMs: 11.70,
+    bands: [
+      { f: "125", rt: 2.648, edt: 1.639 },
+      { f: "250", rt: 2.354, edt: 2.330 },
+      { f: "500", rt: 1.897, edt: 1.676 },
+      { f: "1k",  rt: 1.405, edt: 1.377 },
+      { f: "2k",  rt: 0.941, edt: 0.880 },
+      { f: "4k",  rt: 0.721, edt: 0.617 },
+      { f: "8k",  rt: 0.478, edt: 0.498 }
+    ],
+    schematic: `<svg viewBox="0 0 420 180" aria-label="Flooded Cistern cross-section">
+      <rect x="24" y="18" width="372" height="142" fill="none" stroke="#2c323b" stroke-dasharray="3 3"/>
+      <path d="M 46 144 L 46 78 Q 210 14 374 78 L 374 144 Z" fill="#181c22" stroke="#c99a49" stroke-width="1.6"/>
+      <line x1="46" y1="144" x2="374" y2="144" stroke="#5d9b94" stroke-width="2.5"/>
+      <rect x="128" y="45" width="18" height="99" fill="#272c35" stroke="#989388" stroke-width="1"/>
+      <rect x="196" y="34" width="20" height="110" fill="#272c35" stroke="#989388" stroke-width="1"/>
+      <rect x="264" y="42" width="17" height="102" fill="#272c35" stroke="#989388" stroke-width="1"/>
+      <rect x="314" y="57" width="18" height="87" fill="#272c35" stroke="#989388" stroke-width="1"/>
+      <circle cx="96" cy="96" r="5" fill="#c75c42"/><text x="96" y="85" fill="#c75c42" font-family="monospace" font-size="11" text-anchor="middle">SRC</text>
+      <circle cx="294" cy="92" r="5" fill="#5d9b94"/><text x="294" y="81" fill="#5d9b94" font-family="monospace" font-size="11" text-anchor="middle">ORTF</text>
+      <text x="210" y="162" fill="#5d9b94" font-family="monospace" font-size="10" text-anchor="middle">STILL WATER FLOOR (α = 0.004–0.014) · LONGITUDINAL SECTION</text>
+    </svg>`
+  },
+  {
+    id: "stairwell48",
+    num: "02",
+    name: "Stone Spiral Stairwell",
+    dims: "4.0 × 4.0 × 7.2 m",
+    voxels: "300.3M (989×551×551)",
+    throughput: "22.27 GVox/s",
+    materials: "Carved dense limestone cylinder & helical stone treads, central newel, oak top door",
+    desc: "A 7.2 m limestone helix wrapping 1.8 turns around a solid central newel. Source and mics sit one full spiral turn apart with zero direct line of sight, forcing acoustic energy to diffract 47.3 ms around the stone treads (vs 12.5 ms Euclidean).",
+    directMs: 47.27,
+    expectedMs: 12.50,
+    bands: [
+      { f: "125", rt: 3.003, edt: 2.801 },
+      { f: "250", rt: 2.404, edt: 2.580 },
+      { f: "500", rt: 1.795, edt: 1.652 },
+      { f: "1k",  rt: 1.614, edt: 1.388 },
+      { f: "2k",  rt: 0.972, edt: 0.766 },
+      { f: "4k",  rt: 0.644, edt: 0.535 },
+      { f: "8k",  rt: 0.428, edt: 0.584 }
+    ],
+    schematic: `<svg viewBox="0 0 420 180" aria-label="Stone Spiral Stairwell cross-section">
+      <rect x="135" y="14" width="150" height="136" fill="#181c22" stroke="#c99a49" stroke-width="1.6"/>
+      <rect x="197" y="14" width="26" height="136" fill="#272c35" stroke="#989388" stroke-width="1.2"/>
+      <path d="M 135 126 Q 170 112 197 116 M 223 102 Q 258 96 285 84 M 135 80 Q 170 68 197 70 M 223 56 Q 258 48 285 38" fill="none" stroke="#c99a49" stroke-width="2" opacity="0.8"/>
+      <path d="M 248 122 C 272 104, 152 88, 166 52" fill="none" stroke="#5d9b94" stroke-dasharray="4 3" stroke-width="1.3"/>
+      <circle cx="248" cy="122" r="5" fill="#c75c42"/><text x="266" y="126" fill="#c75c42" font-family="monospace" font-size="11">SRC</text>
+      <circle cx="166" cy="52" r="5" fill="#5d9b94"/><text x="144" y="47" fill="#5d9b94" font-family="monospace" font-size="11">ORTF</text>
+      <text x="210" y="167" fill="#989388" font-family="monospace" font-size="10" text-anchor="middle">OCCLUDED HELICAL PATH: 47.3 ms DIFFRACTION vs 12.5 ms EUCLIDEAN</text>
+    </svg>`
+  },
+  {
+    id: "em9_48",
+    num: "03",
+    name: "The Em9 Harmonic Vault",
+    dims: "5.56 × 4.16 × 3.50 m",
+    voxels: "211.0M (482×573×764)",
+    throughput: "20.28 GVox/s",
+    materials: "Hammered sheet brass walls, limestone floor/ceiling, 2 suspended bronze diffuser rods, oak door",
+    desc: "Interior air volume tuned to concert-pitch E minor 9 standing-wave ratios (5.556 × 4.162 × 3.500 m) inside hammered brass walls with two off-center bronze diffuser rods. Long, luminous 3.35 s midrange sustain that locks onto acoustic plucked notes.",
+    directMs: 20.77,
+    expectedMs: 9.51,
+    bands: [
+      { f: "125", rt: 4.957, edt: 6.187 },
+      { f: "250", rt: 4.577, edt: 5.033 },
+      { f: "500", rt: 3.976, edt: 4.489 },
+      { f: "1k",  rt: 3.351, edt: 3.394 },
+      { f: "2k",  rt: 2.602, edt: 2.278 },
+      { f: "4k",  rt: 1.708, edt: 1.518 },
+      { f: "8k",  rt: 0.928, edt: 0.768 }
+    ],
+    schematic: `<svg viewBox="0 0 420 180" aria-label="Em9 Harmonic Vault plan and section">
+      <rect x="64" y="24" width="292" height="120" fill="#181c22" stroke="#c99a49" stroke-width="2"/>
+      <line x1="64" y1="84" x2="356" y2="84" stroke="#c99a49" stroke-dasharray="2 4" opacity="0.35"/>
+      <line x1="210" y1="24" x2="210" y2="144" stroke="#c99a49" stroke-dasharray="2 4" opacity="0.35"/>
+      <rect x="160" y="34" width="8" height="100" fill="#c99a49" opacity="0.7"/>
+      <rect x="252" y="34" width="8" height="100" fill="#c99a49" opacity="0.7"/>
+      <circle cx="122" cy="96" r="5" fill="#c75c42"/><text x="122" y="84" fill="#c75c42" font-family="monospace" font-size="11" text-anchor="middle">SRC</text>
+      <circle cx="294" cy="68" r="5" fill="#5d9b94"/><text x="294" y="57" fill="#5d9b94" font-family="monospace" font-size="11" text-anchor="middle">ORTF</text>
+      <text x="210" y="164" fill="#c99a49" font-family="monospace" font-size="10" text-anchor="middle">5.556 × 4.162 × 3.500 m · BRASS WALLS + BRONZE DIFFUSER RODS</text>
+    </svg>`
+  },
+  {
+    id: "hull48",
+    num: "04",
+    name: "Submerged Steel Ship Hull",
+    dims: "7.8 × 3.4 × 2.8 m",
+    voxels: "193.7M (386×468×1072)",
+    throughput: "21.62 GVox/s",
+    materials: "Riveted tapering steel hull, 6 transverse framing ribs, flooded bilge water, iron deckhead hatch",
+    desc: "Tapering 7.8 m steel ship hull segmented by six protruding transverse ribs over flooded bilge water and an open deckhead escape hatch. Curved hull plates focus energy into a 50.5 ms caustic bloom with unmistakable metallic rib flutter.",
+    directMs: 50.54,
+    expectedMs: 10.66,
+    bands: [
+      { f: "125", rt: 3.466, edt: 2.695 },
+      { f: "250", rt: 2.898, edt: 2.697 },
+      { f: "500", rt: 2.269, edt: 2.317 },
+      { f: "1k",  rt: 1.953, edt: 1.873 },
+      { f: "2k",  rt: 1.309, edt: 1.295 },
+      { f: "4k",  rt: 0.861, edt: 0.976 },
+      { f: "8k",  rt: 0.566, edt: 0.605 }
+    ],
+    schematic: `<svg viewBox="0 0 420 180" aria-label="Submerged Steel Ship Hull plan">
+      <path d="M 48 44 L 260 44 Q 345 48 378 88 Q 345 128 260 132 L 48 132 Z" fill="#181c22" stroke="#989388" stroke-width="2"/>
+      <g stroke="#c99a49" stroke-width="2">
+        <line x1="94" y1="44" x2="94" y2="60"/><line x1="94" y1="116" x2="94" y2="132"/>
+        <line x1="142" y1="44" x2="142" y2="60"/><line x1="142" y1="116" x2="142" y2="132"/>
+        <line x1="190" y1="44" x2="190" y2="60"/><line x1="190" y1="116" x2="190" y2="132"/>
+        <line x1="238" y1="44" x2="238" y2="60"/><line x1="238" y1="116" x2="238" y2="132"/>
+        <line x1="286" y1="48" x2="286" y2="63"/><line x1="286" y1="113" x2="286" y2="128"/>
+        <line x1="330" y1="57" x2="330" y2="70"/><line x1="330" y1="106" x2="330" y2="119"/>
+      </g>
+      <rect x="155" y="74" width="32" height="28" fill="none" stroke="#5d9b94" stroke-dasharray="3 2"/>
+      <circle cx="114" cy="96" r="5" fill="#c75c42"/><text x="114" y="84" fill="#c75c42" font-family="monospace" font-size="11" text-anchor="middle">SRC</text>
+      <circle cx="272" cy="82" r="5" fill="#5d9b94"/><text x="272" y="71" fill="#5d9b94" font-family="monospace" font-size="11" text-anchor="middle">ORTF</text>
+      <text x="210" y="162" fill="#989388" font-family="monospace" font-size="10" text-anchor="middle">PLAN VIEW · 6 TRANSVERSE STEEL RIBS + BILGE WATER + HATCH</text>
+    </svg>`
+  },
+  {
+    id: "crevasse48",
+    num: "05",
+    name: "Glacial Ice Crevasse",
+    dims: "6.8 × 2.6 × 5.2 m",
+    voxels: "240.0M (715×359×935)",
+    throughput: "23.57 GVox/s",
+    materials: "Dense blue glacial ice walls, meandering fissure, packed-snow floor, open alpine sky top",
+    desc: "Narrow, meandering V-shaped fissure carved in dense blue glacial ice over a sound-absorbing packed-snow floor and open sky above. Grazing reflections concentrate at 41.1 ms before escaping cleanly upward with glassy upper-mid clarity.",
+    directMs: 41.06,
+    expectedMs: 11.66,
+    bands: [
+      { f: "125", rt: 4.311, edt: 2.948 },
+      { f: "250", rt: 3.299, edt: 2.709 },
+      { f: "500", rt: 2.512, edt: 2.233 },
+      { f: "1k",  rt: 2.093, edt: 1.977 },
+      { f: "2k",  rt: 1.704, edt: 1.629 },
+      { f: "4k",  rt: 1.143, edt: 1.074 },
+      { f: "8k",  rt: 0.653, edt: 0.639 }
+    ],
+    schematic: `<svg viewBox="0 0 420 180" aria-label="Glacial Ice Crevasse cross-section">
+      <line x1="92" y1="22" x2="328" y2="22" stroke="#5d9b94" stroke-dasharray="5 4" stroke-width="1.3"/>
+      <text x="210" y="16" fill="#5d9b94" font-family="monospace" font-size="10" text-anchor="middle">OPEN ALPINE SKY BOUNDARY</text>
+      <path d="M 92 22 C 115 58, 148 82, 174 142 L 246 142 C 262 92, 304 62, 328 22" fill="#161c22" stroke="#78b7c4" stroke-width="2"/>
+      <line x1="174" y1="142" x2="246" y2="142" stroke="#e6e2d8" stroke-width="3"/>
+      <circle cx="195" cy="112" r="5" fill="#c75c42"/><text x="172" y="116" fill="#c75c42" font-family="monospace" font-size="11">SRC</text>
+      <circle cx="222" cy="56" r="5" fill="#5d9b94"/><text x="242" y="60" fill="#5d9b94" font-family="monospace" font-size="11">ORTF</text>
+      <text x="210" y="164" fill="#989388" font-family="monospace" font-size="10" text-anchor="middle">TRANSVERSE SECTION · BLUE ICE WALLS + PACKED SNOW FLOOR</text>
+    </svg>`
+  },
+  {
+    id: "silo48",
+    num: "06",
+    name: "Hammered Brass Silo",
+    dims: "4.8 × 4.8 × 5.6 m",
+    voxels: "335.4M (770×660×660)",
+    throughput: "21.84 GVox/s",
+    materials: "Cylindrical brass tank under hemispherical dome, off-center concrete pier, helical iron catwalks",
+    desc: "A 4.8 m cylindrical hammered brass vessel capped by a hemispherical dome. An off-center concrete acoustic pier and two staggered iron catwalk arcs shatter circular whispering-gallery flutter into a dense, metallic cathedral shimmer.",
+    directMs: 20.02,
+    expectedMs: 7.87,
+    bands: [
+      { f: "125", rt: 3.578, edt: 3.207 },
+      { f: "250", rt: 3.450, edt: 3.178 },
+      { f: "500", rt: 2.950, edt: 2.545 },
+      { f: "1k",  rt: 2.376, edt: 2.309 },
+      { f: "2k",  rt: 1.681, edt: 1.381 },
+      { f: "4k",  rt: 0.993, edt: 0.766 },
+      { f: "8k",  rt: 0.599, edt: 0.401 }
+    ],
+    schematic: `<svg viewBox="0 0 420 180" aria-label="Hammered Brass Silo cross-section">
+      <path d="M 118 144 L 118 76 A 92 60 0 0 1 302 76 L 302 144 Z" fill="#181c22" stroke="#c99a49" stroke-width="2"/>
+      <rect x="166" y="44" width="22" height="100" fill="#272c35" stroke="#989388" stroke-width="1"/>
+      <rect x="118" y="98" width="38" height="6" fill="#c75c42" opacity="0.8"/>
+      <rect x="260" y="72" width="42" height="6" fill="#c75c42" opacity="0.8"/>
+      <circle cx="150" cy="116" r="5" fill="#c75c42"/><text x="150" y="135" fill="#c75c42" font-family="monospace" font-size="11" text-anchor="middle">SRC</text>
+      <circle cx="246" cy="88" r="5" fill="#5d9b94"/><text x="246" y="106" fill="#5d9b94" font-family="monospace" font-size="11" text-anchor="middle">ORTF</text>
+      <text x="210" y="164" fill="#c99a49" font-family="monospace" font-size="10" text-anchor="middle">DOME CUPOLA + OFF-CENTER DIFFUSER PIER + IRON CATWALKS</text>
+    </svg>`
+  }
+];
+
+/* ---------- Audio State ---------- */
+let audioCtx = null;
+let dryGain = null;
+let wetGain = null;
+let masterGain = null;
+let convolver = null;
+let analyser = null;
+let sourceNode = null;
+let isPlaying = false;
+let isBypass = false;
+let currentChamber = CHAMBERS[0];
+let currentSourceKey = "nylon";
+
+const irCache = new Map();
+const rawIrCache = new Map();
+const plotCache = new Map();
+const builtInBuffers = {};
+let customBuffer = null;
+let customFileName = "";
+let meterRaf = null;
+
+/* Lightweight PCM WAV reader so real IR waveform + Schroeder EDC render before AudioContext unlock */
+function parseWavForPlot(ab) {
+  const dv = new DataView(ab);
+  let pos = 12, channels = 2, fs = 48000, bps = 24, dataOff = 0, dataLen = 0;
+  while (pos + 8 <= dv.byteLength) {
+    const id = String.fromCharCode(dv.getUint8(pos), dv.getUint8(pos+1), dv.getUint8(pos+2), dv.getUint8(pos+3));
+    const sz = dv.getUint32(pos + 4, true);
+    if (id === "fmt ") {
+      channels = dv.getUint16(pos + 10, true);
+      fs = dv.getUint32(pos + 12, true);
+      bps = dv.getUint16(pos + 22, true);
+    } else if (id === "data") {
+      dataOff = pos + 8;
+      dataLen = sz;
+      break;
+    }
+    pos += 8 + sz + (sz & 1);
+  }
+  const bytesPerSample = bps / 8;
+  const frames = Math.floor(dataLen / (channels * bytesPerSample));
+  const L = new Float32Array(frames);
+  const R = new Float32Array(frames);
+  const u8 = new Uint8Array(ab, dataOff, dataLen);
+  if (bps === 24) {
+    const inv = 1 / 8388608;
+    for (let i = 0; i < frames; i++) {
+      const o = i * channels * 3;
+      let v0 = u8[o] | (u8[o+1] << 8) | (u8[o+2] << 16);
+      if (v0 & 0x800000) v0 |= ~0xffffff;
+      L[i] = v0 * inv;
+      if (channels > 1) {
+        let v1 = u8[o+3] | (u8[o+4] << 8) | (u8[o+5] << 16);
+        if (v1 & 0x800000) v1 |= ~0xffffff;
+        R[i] = v1 * inv;
+      } else {
+        R[i] = L[i];
+      }
+    }
+  } else if (bps === 16) {
+    for (let i = 0; i < frames; i++) {
+      const o = dataOff + i * channels * 2;
+      L[i] = dv.getInt16(o, true) / 32768;
+      R[i] = channels > 1 ? dv.getInt16(o + 2, true) / 32768 : L[i];
+    }
+  }
+  return { chL: L, chR: R, sampleRate: fs };
+}
+
+function setStatus(msg, cls = "") {
+  const el = document.getElementById("statusBadge");
+  el.textContent = msg;
+  el.className = "status-badge" + (cls ? " " + cls : "");
+}
+
+function ensureAudioContext() {
+  if (!audioCtx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    try {
+      audioCtx = new AC({ sampleRate: 48000 });
+    } catch (_) {
+      audioCtx = new AC();
+    }
+    dryGain = audioCtx.createGain();
+    wetGain = audioCtx.createGain();
+    convolver = audioCtx.createConvolver();
+    convolver.normalize = true;
+
+    masterGain = audioCtx.createGain();
+    const limiter = audioCtx.createDynamicsCompressor();
+    limiter.threshold.value = -2.0;
+    limiter.knee.value = 6.0;
+    limiter.ratio.value = 12.0;
+    limiter.attack.value = 0.002;
+    limiter.release.value = 0.08;
+
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 1024;
+
+    dryGain.connect(masterGain);
+    convolver.connect(wetGain);
+    wetGain.connect(masterGain);
+    masterGain.connect(limiter);
+    limiter.connect(analyser);
+    analyser.connect(audioCtx.destination);
+
+    applyMix(true);
+    applyOutputGain(true);
+  }
+  if (audioCtx.state === "suspended") {
+    audioCtx.resume();
+  }
+}
+
+function applyMix(immediate = false) {
+  if (!audioCtx) return;
+  const wetPct = Number(document.getElementById("wetSlider").value) / 100;
+  const t = audioCtx.currentTime;
+  const targetDry = isBypass ? 1.0 : Math.cos(wetPct * Math.PI * 0.5);
+  const targetWet = isBypass ? 0.0 : Math.sin(wetPct * Math.PI * 0.5) * 1.15;
+  if (immediate) {
+    dryGain.gain.setValueAtTime(targetDry, t);
+    wetGain.gain.setValueAtTime(targetWet, t);
+  } else {
+    dryGain.gain.setTargetAtTime(targetDry, t, 0.015);
+    wetGain.gain.setTargetAtTime(targetWet, t, 0.015);
+  }
+}
+
+function applyOutputGain(immediate = false) {
+  if (!audioCtx) return;
+  const db = Number(document.getElementById("gainSlider").value);
+  const lin = Math.pow(10, db / 20);
+  const t = audioCtx.currentTime;
+  if (immediate) masterGain.gain.setValueAtTime(lin, t);
+  else masterGain.gain.setTargetAtTime(lin, t, 0.015);
+}
+
+/* ---------- Built-In Dry Acoustic Test Generators ---------- */
+function karplusPluck(freq, durSec, fs, brightness = 0.42, gain = 0.5) {
+  const n = Math.floor(durSec * fs);
+  const out = new Float32Array(n);
+  const period = Math.max(2, Math.round(fs / freq));
+  const buf = new Float32Array(period);
+  // Warm nylon pluck excitation (low-passed burst)
+  let lp = 0;
+  for (let i = 0; i < period; i++) {
+    const white = (Math.random() * 2 - 1);
+    lp = lp + brightness * (white - lp);
+    buf[i] = lp;
+  }
+  // Remove DC from burst
+  let mean = 0;
+  for (let i = 0; i < period; i++) mean += buf[i];
+  mean /= period;
+  for (let i = 0; i < period; i++) buf[i] -= mean;
+
+  let idx = 0;
+  const decay = 0.9968;
+  for (let i = 0; i < n; i++) {
+    const cur = buf[idx];
+    const next = buf[(idx + 1) % period];
+    const env = i < 40 ? i / 40 : 1.0;
+    out[i] = cur * gain * env;
+    buf[idx] = (cur * 0.54 + next * 0.46) * decay;
+    idx = (idx + 1) % period;
+  }
+  // Gentle fade-out on last 25 ms
+  const tail = Math.min(n, Math.floor(0.025 * fs));
+  for (let i = 0; i < tail; i++) {
+    out[n - 1 - i] *= i / tail;
+  }
+  return out;
+}
+
+function buildNylonBuffer(ctx) {
+  const fs = ctx.sampleRate;
+  const dur = 10.5;
+  const len = Math.floor(dur * fs);
+  const buf = ctx.createBuffer(2, len, fs);
+  const L = buf.getChannelData(0);
+  const R = buf.getChannelData(1);
+
+  // Sparse Em9 nylon motif with open spaces so room tails breathe cleanly
+  const notes = [
+    [0.10,  82.41, 3.2, 0.36, 0.90, -0.10], // E2
+    [0.52, 123.47, 2.8, 0.40, 0.72,  0.08], // B2
+    [0.96, 185.00, 2.6, 0.44, 0.76, -0.05], // F#3
+    [1.42, 196.00, 2.5, 0.44, 0.72,  0.10], // G3
+    [1.92, 293.66, 2.8, 0.46, 0.76, -0.06], // D4
+    [2.52, 329.63, 3.1, 0.42, 0.68,  0.05], // E4
+    // Let vault tail bloom from 2.5s -> 5.4s
+    [5.40,  82.41, 3.4, 0.35, 0.86, -0.08], // E2
+    [5.85, 146.83, 2.9, 0.42, 0.72,  0.06], // D3
+    [6.30, 196.00, 2.8, 0.44, 0.72, -0.04], // G3
+    [6.78, 246.94, 2.8, 0.42, 0.72,  0.08], // B3
+    [7.30, 369.99, 3.0, 0.38, 0.66, -0.05], // F#4
+  ];
+
+  for (const [t0, f, d, br, g, pan] of notes) {
+    const start = Math.floor(t0 * fs);
+    const sig = karplusPluck(f, d, fs, br, g);
+    const gL = Math.cos((pan + 1) * Math.PI * 0.25);
+    const gR = Math.sin((pan + 1) * Math.PI * 0.25);
+    for (let i = 0; i < sig.length && start + i < len; i++) {
+      L[start + i] += sig[i] * gL;
+      R[start + i] += sig[i] * gR;
+    }
+  }
+  return buf;
+}
+
+function buildTransientsBuffer(ctx) {
+  const fs = ctx.sampleRate;
+  const dur = 5.6;
+  const len = Math.floor(dur * fs);
+  const buf = ctx.createBuffer(2, len, fs);
+  const L = buf.getChannelData(0);
+  const R = buf.getChannelData(1);
+
+  // Hit 1 at 0.25s: ultra-crisp dry wood rimshot transient
+  const addRim = (t0, amp) => {
+    const s0 = Math.floor(t0 * fs);
+    const n = Math.floor(0.035 * fs);
+    for (let i = 0; i < n && s0 + i < len; i++) {
+      const t = i / fs;
+      const click = Math.exp(-t * 420) * (Math.sin(2 * Math.PI * 1650 * t) * 0.55 + Math.sin(2 * Math.PI * 3120 * t) * 0.35 + (Math.random() * 2 - 1) * 0.45);
+      const body = Math.exp(-t * 110) * Math.sin(2 * Math.PI * 390 * t) * 0.35;
+      const v = (click + body) * amp;
+      L[s0 + i] += v;
+      R[s0 + i] += v;
+    }
+  };
+
+  // Hit 2 at 2.95s: dry multi-burst studio handclap (zero reverb)
+  const addClap = (t0, amp) => {
+    const offsets = [0, 0.008, 0.017, 0.025];
+    for (const off of offsets) {
+      const s0 = Math.floor((t0 + off) * fs);
+      const n = Math.floor(0.018 * fs);
+      let bp = 0, hp = 0, prev = 0;
+      for (let i = 0; i < n && s0 + i < len; i++) {
+        const t = i / fs;
+        const w = Math.random() * 2 - 1;
+        hp = 0.86 * (hp + w - prev);
+        prev = w;
+        bp = bp + 0.35 * (hp - bp);
+        const env = Math.exp(-t * 280);
+        const v = bp * env * amp;
+        L[s0 + i] += v;
+        R[s0 + i] += v;
+      }
+    }
+  };
+
+  addRim(0.25, 0.72);
+  addClap(2.95, 0.74);
+  return buf;
+}
+
+function buildBrassBuffer(ctx) {
+  const fs = ctx.sampleRate;
+  const dur = 9.2;
+  const len = Math.floor(dur * fs);
+  const buf = ctx.createBuffer(2, len, fs);
+  const L = buf.getChannelData(0);
+  const R = buf.getChannelData(1);
+
+  const addTone = (t0, d, f0, amp) => {
+    const s0 = Math.floor(t0 * fs);
+    const n = Math.floor(d * fs);
+    let lp = 0;
+    let ph = 0;
+    for (let i = 0; i < n && s0 + i < len; i++) {
+      const t = i / fs;
+      const vib = 1 + 0.0035 * Math.sin(2 * Math.PI * 5.2 * t) * Math.min(1, t * 2);
+      ph += (f0 * vib) / fs;
+      if (ph >= 1) ph -= 1;
+      // Rich band-limited horn-like waveshape
+      const raw = (2 * ph - 1) * 0.55 + Math.sin(2 * Math.PI * ph) * 0.45 + Math.sin(4 * Math.PI * ph) * 0.28;
+      const env = Math.min(1, t / 0.16) * Math.min(1, (d - t) / 0.18);
+      const cut = 0.05 + 0.12 * env;
+      lp += cut * (raw - lp);
+      const v = lp * env * amp;
+      L[s0 + i] += v;
+      R[s0 + i] += v;
+    }
+  };
+
+  // Warm solemn Em9 low horn / cello dyad swells with 2.4s silence gaps
+  addTone(0.20, 1.85, 82.41, 0.66);  // E2
+  addTone(0.24, 1.80, 123.47, 0.54); // B2
+  addTone(0.32, 1.72, 196.00, 0.38); // G3
+
+  addTone(4.55, 1.95, 73.42, 0.66);  // D2
+  addTone(4.60, 1.90, 146.83, 0.50); // D3
+  addTone(4.68, 1.82, 185.00, 0.38); // F#3
+  return buf;
+}
+
+function getSourceBuffer(key) {
+  if (key === "custom" && customBuffer) return customBuffer;
+  if (!builtInBuffers[key]) {
+    if (key === "nylon") builtInBuffers[key] = buildNylonBuffer(audioCtx);
+    else if (key === "transients") builtInBuffers[key] = buildTransientsBuffer(audioCtx);
+    else builtInBuffers[key] = buildBrassBuffer(audioCtx);
+  }
+  return builtInBuffers[key];
+}
+
+/* ---------- Load & Swap IR ---------- */
+async function fetchRawIR(chamber) {
+  if (rawIrCache.has(chamber.id)) return rawIrCache.get(chamber.id);
+  setStatus(`Loading ${chamber.id}-ortf.wav…`, "loading");
+  const resp = await fetch(`./irs/${chamber.id}-ortf.wav`);
+  if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+  const arr = await resp.arrayBuffer();
+  rawIrCache.set(chamber.id, arr);
+  plotCache.set(chamber.id, parseWavForPlot(arr));
+  return arr;
+}
+
+async function loadIR(chamber) {
+  if (irCache.has(chamber.id)) return irCache.get(chamber.id);
+  const arr = await fetchRawIR(chamber);
+  ensureAudioContext();
+  const decoded = await audioCtx.decodeAudioData(arr.slice(0));
+  irCache.set(chamber.id, decoded);
+  return decoded;
+}
+
+async function selectChamber(chamber, activateAudio = true) {
+  currentChamber = chamber;
+  renderCards();
+  renderInspector();
+  drawRTChart(chamber);
+
+  try {
+    if (activateAudio || audioCtx) {
+      const buf = await loadIR(chamber);
+      if (currentChamber.id !== chamber.id) return;
+      const plot = plotCache.get(chamber.id) || {
+        chL: buf.getChannelData(0),
+        chR: buf.numberOfChannels > 1 ? buf.getChannelData(1) : buf.getChannelData(0),
+        sampleRate: buf.sampleRate
+      };
+      drawIRCanvas(plot, chamber);
+
+      if (!convolver.buffer || !isPlaying) {
+        convolver.buffer = buf;
+        applyMix(true);
+      } else {
+        const t = audioCtx.currentTime;
+        wetGain.gain.setTargetAtTime(0.0, t, 0.008);
+        await new Promise((res) => setTimeout(res, 28));
+        if (currentChamber.id !== chamber.id) return;
+        convolver.buffer = buf;
+        applyMix(false);
+      }
+      setStatus(`Active: ${chamber.name} (${Math.round(buf.sampleRate / 1000)} kHz ORTF)`, "ready");
+    } else {
+      await fetchRawIR(chamber);
+      if (currentChamber.id !== chamber.id) return;
+      drawIRCanvas(plotCache.get(chamber.id), chamber);
+      setStatus(`Ready: ${chamber.name} (click Play)`, "ready");
+    }
+  } catch (err) {
+    setStatus(`Failed loading IR: ${err.message}`, "error");
+    drawPlaceholderIR(chamber);
+  }
+}
+
+/* ---------- Playback Control ---------- */
+function stopPlayback() {
+  if (sourceNode) {
+    try { sourceNode.stop(); } catch (_) {}
+    try { sourceNode.disconnect(); } catch (_) {}
+    sourceNode = null;
+  }
+  isPlaying = false;
+  updatePlayButton();
+  if (meterRaf) {
+    cancelAnimationFrame(meterRaf);
+    meterRaf = null;
+  }
+  document.getElementById("meterFill").style.width = "0%";
+}
+
+async function startPlayback() {
+  ensureAudioContext();
+  if (!convolver.buffer || !irCache.has(currentChamber.id)) {
+    await selectChamber(currentChamber, true);
+  }
+  if (sourceNode) {
+    try { sourceNode.stop(); } catch (_) {}
+    try { sourceNode.disconnect(); } catch (_) {}
+  }
+  const buf = getSourceBuffer(currentSourceKey);
+  sourceNode = audioCtx.createBufferSource();
+  sourceNode.buffer = buf;
+  sourceNode.loop = true;
+  sourceNode.connect(dryGain);
+  sourceNode.connect(convolver);
+  sourceNode.start(0);
+  isPlaying = true;
+  updatePlayButton();
+  runMeter();
+}
+
+function togglePlayback() {
+  if (isPlaying) stopPlayback();
+  else startPlayback();
+}
+
+function updatePlayButton() {
+  const btn = document.getElementById("playBtn");
+  btn.textContent = isPlaying ? "Stop" : "Play";
+  btn.classList.toggle("playing", isPlaying);
+}
+
+function runMeter() {
+  if (!analyser || !isPlaying) return;
+  const data = new Float32Array(analyser.fftSize);
+  const tick = () => {
+    if (!isPlaying) return;
+    analyser.getFloatTimeDomainData(data);
+    let sum = 0;
+    for (let i = 0; i < data.length; i++) sum += data[i] * data[i];
+    const rms = Math.sqrt(sum / data.length);
+    const db = rms > 1e-5 ? 20 * Math.log10(rms) : -60;
+    const pct = Math.max(0, Math.min(100, ((db + 54) / 54) * 100));
+    document.getElementById("meterFill").style.width = pct.toFixed(1) + "%";
+    meterRaf = requestAnimationFrame(tick);
+  };
+  meterRaf = requestAnimationFrame(tick);
+}
+
+/* ---------- Canvas Plotting (Real Decoded Buffer DSP) ---------- */
+function drawPlaceholderIR(chamber) {
+  const c = document.getElementById("irCanvas");
+  const ctx = c.getContext("2d");
+  ctx.clearRect(0, 0, c.width, c.height);
+  ctx.fillStyle = "#69655d";
+  ctx.font = "12px monospace";
+  ctx.textAlign = "center";
+  ctx.fillText(`Click Play or click ${chamber.name} to decode 48 kHz ORTF WAV & Schroeder EDC`, c.width / 2, c.height / 2 + 4);
+}
+
+function drawIRCanvas(plot, chamber) {
+  const c = document.getElementById("irCanvas");
+  const ctx = c.getContext("2d");
+  const W = c.width, H = c.height;
+  ctx.clearRect(0, 0, W, H);
+
+  const padL = 38, padR = 14, padT = 14, padB = 24;
+  const pw = W - padL - padR;
+  const ph = H - padT - padB;
+
+  const chL = plot.chL;
+  const chR = plot.chR;
+  const N = chL.length;
+  const durS = N / plot.sampleRate;
+
+  // Grid lines (dB for EDC: 0, -20, -40, -60)
+  ctx.strokeStyle = "#222730";
+  ctx.lineWidth = 1;
+  ctx.font = "10px monospace";
+  ctx.fillStyle = "#69655d";
+  ctx.textAlign = "right";
+  for (const db of [0, -20, -40, -60]) {
+    const y = padT + (-db / 60) * ph;
+    ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
+    ctx.fillText(`${db}dB`, padL - 5, y + 3);
+  }
+
+  // Time labels
+  ctx.textAlign = "center";
+  for (let t = 0; t <= Math.floor(durS * 2) / 2; t += 0.5) {
+    const x = padL + (t / durS) * pw;
+    ctx.fillText(`${t.toFixed(1)}s`, x, H - 7);
+  }
+
+  // Find global peak for waveform display
+  let peak = 1e-6;
+  for (let i = 0; i < N; i++) {
+    const a = Math.max(Math.abs(chL[i]), Math.abs(chR[i]));
+    if (a > peak) peak = a;
+  }
+
+  // Waveform envelope (L/R overlaid in brass)
+  const midY = padT + ph * 0.5;
+  const step = Math.max(1, Math.floor(N / pw));
+  ctx.strokeStyle = "rgba(201, 154, 73, 0.55)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let px = 0; px < pw; px++) {
+    const start = Math.floor((px / pw) * N);
+    const end = Math.min(N, start + step);
+    let maxV = 0;
+    for (let i = start; i < end; i++) {
+      const a = Math.max(Math.abs(chL[i]), Math.abs(chR[i]));
+      if (a > maxV) maxV = a;
+    }
+    const h = (maxV / peak) * (ph * 0.45);
+    ctx.moveTo(padL + px, midY - h);
+    ctx.lineTo(padL + px, midY + h);
+  }
+  ctx.stroke();
+
+  // Real Schroeder backward-integrated energy decay curve (EDC)
+  const bins = 240;
+  const binEnergy = new Float64Array(bins);
+  for (let i = 0; i < N; i++) {
+    const b = Math.min(bins - 1, Math.floor((i / N) * bins));
+    binEnergy[b] += 0.5 * (chL[i] * chL[i] + chR[i] * chR[i]);
+  }
+  const edc = new Float64Array(bins);
+  let cum = 0;
+  for (let b = bins - 1; b >= 0; b--) {
+    cum += binEnergy[b];
+    edc[b] = cum;
+  }
+  const e0 = Math.max(edc[0], 1e-12);
+
+  ctx.strokeStyle = "#e6e2d8";
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  for (let b = 0; b < bins; b++) {
+    const db = Math.max(-60, 10 * Math.log10(Math.max(edc[b] / e0, 1e-8)));
+    const x = padL + (b / (bins - 1)) * pw;
+    const y = padT + (-db / 60) * ph;
+    if (b === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+
+  // Peak arrival marker
+  const arrX = padL + ((chamber.directMs / 1000) / durS) * pw;
+  ctx.strokeStyle = "#c75c42";
+  ctx.setLineDash([3, 3]);
+  ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.moveTo(arrX, padT); ctx.lineTo(arrX, padT + ph); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = "#c75c42";
+  ctx.textAlign = "left";
+  ctx.fillText(`${chamber.directMs.toFixed(1)} ms`, Math.min(W - 64, arrX + 4), padT + 11);
+}
+
+function drawRTChart(chamber) {
+  const c = document.getElementById("rtCanvas");
+  const ctx = c.getContext("2d");
+  const W = c.width, H = c.height;
+  ctx.clearRect(0, 0, W, H);
+
+  const padL = 38, padR = 16, padT = 16, padB = 26;
+  const pw = W - padL - padR;
+  const ph = H - padT - padB;
+  const maxS = Math.max(5.0, ...chamber.bands.map(b => Math.max(b.rt, b.edt))) * 1.06;
+
+  // Grid
+  ctx.strokeStyle = "#222730";
+  ctx.lineWidth = 1;
+  ctx.font = "10px monospace";
+  ctx.fillStyle = "#69655d";
+  ctx.textAlign = "right";
+  const stepS = maxS > 5.5 ? 2 : 1;
+  for (let s = 0; s <= Math.ceil(maxS); s += stepS) {
+    const y = padT + ph - (s / maxS) * ph;
+    if (y < padT - 2) continue;
+    ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
+    ctx.fillText(`${s}s`, padL - 6, y + 3);
+  }
+
+  const n = chamber.bands.length;
+  const colW = pw / n;
+
+  // RT60 bars
+  chamber.bands.forEach((b, idx) => {
+    const cx = padL + (idx + 0.5) * colW;
+    const bw = Math.min(34, colW * 0.44);
+    const bh = (b.rt / maxS) * ph;
+    const y = padT + ph - bh;
+
+    ctx.fillStyle = "rgba(201, 154, 73, 0.28)";
+    ctx.strokeStyle = "#c99a49";
+    ctx.lineWidth = 1.4;
+    ctx.fillRect(cx - bw / 2, y, bw, bh);
+    ctx.strokeRect(cx - bw / 2, y, bw, bh);
+
+    // Value label above bar
+    ctx.fillStyle = "#c99a49";
+    ctx.textAlign = "center";
+    ctx.fillText(`${b.rt.toFixed(2)}`, cx, y - 5);
+
+    // Frequency axis label
+    ctx.fillStyle = "#989388";
+    ctx.fillText(`${b.f} Hz`, cx, H - 8);
+  });
+
+  // EDT line overlay
+  ctx.strokeStyle = "#c75c42";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  chamber.bands.forEach((b, idx) => {
+    const cx = padL + (idx + 0.5) * colW;
+    const y = padT + ph - (b.edt / maxS) * ph;
+    if (idx === 0) ctx.moveTo(cx, y);
+    else ctx.lineTo(cx, y);
+  });
+  ctx.stroke();
+
+  chamber.bands.forEach((b, idx) => {
+    const cx = padL + (idx + 0.5) * colW;
+    const y = padT + ph - (b.edt / maxS) * ph;
+    ctx.fillStyle = "#c75c42";
+    ctx.beginPath();
+    ctx.arc(cx, y, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+  });
+}
+
+/* ---------- UI Rendering ---------- */
+function renderCards() {
+  const grid = document.getElementById("chambersGrid");
+  grid.innerHTML = "";
+  CHAMBERS.forEach((ch) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "chamber-card" + (ch.id === currentChamber.id ? " active" : "");
+    btn.innerHTML = `
+      <div class="card-top">
+        <span class="card-num">CHAMBER ${ch.num}</span>
+        <span class="card-rt">RT60 1k: ${ch.bands[3].rt.toFixed(2)}s</span>
+      </div>
+      <div class="card-title">${ch.name}</div>
+      <div class="card-meta">${ch.dims} &middot; ${ch.directMs.toFixed(1)} ms arrival</div>
+    `;
+    btn.addEventListener("click", () => selectChamber(ch, true));
+    grid.appendChild(btn);
+  });
+}
+
+function renderInspector() {
+  const ch = currentChamber;
+  document.getElementById("inspTag").textContent = `CHAMBER ${ch.num} · ${ch.id.toUpperCase()}`;
+  document.getElementById("inspTitle").textContent = ch.name;
+  document.getElementById("inspDesc").textContent = ch.desc;
+  document.getElementById("schematicWrap").innerHTML = ch.schematic;
+
+  document.getElementById("specsGrid").innerHTML = `
+    <div><span class="spec-k">Dimensions</span><span class="spec-v">${ch.dims}</span></div>
+    <div><span class="spec-k">Voxel Mesh</span><span class="spec-v">${ch.voxels}</span></div>
+    <div><span class="spec-k">Peak Arrival / Direct</span><span class="spec-v">${ch.directMs.toFixed(2)} ms / ${ch.expectedMs.toFixed(2)} ms</span></div>
+    <div><span class="spec-k">RTX 3090 Throughput</span><span class="spec-v">${ch.throughput}</span></div>
+    <div style="grid-column: 1 / -1;"><span class="spec-k">Boundaries</span><span class="spec-v">${ch.materials}</span></div>
+  `;
+
+  document.getElementById("dlRow").innerHTML = `
+    <a class="dl-link" href="./irs/${ch.id}-ortf.wav" download>Download Stereo ORTF (24-bit WAV)</a>
+    <a class="dl-link" href="./irs/${ch.id}-ambix.wav" download>Download 4-ch AmbiX (ACN/SN3D WAV)</a>
+    <a class="dl-link" href="./irs/${ch.id}-metrics.json" target="_blank" rel="noopener">Metrics JSON</a>
+  `;
+}
+
+/* ---------- Events ---------- */
+document.getElementById("playBtn").addEventListener("click", togglePlayback);
+
+document.getElementById("bypassBtn").addEventListener("click", () => {
+  isBypass = !isBypass;
+  document.getElementById("bypassBtn").classList.toggle("active", isBypass);
+  document.getElementById("bypassBtn").textContent = isBypass ? "Dry Bypass: ON" : "Dry Bypass";
+  applyMix(false);
+});
+
+document.querySelectorAll(".src-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const key = btn.dataset.src;
+    if (key === "custom" && !customBuffer) return;
+    currentSourceKey = key;
+    document.querySelectorAll(".src-btn").forEach(b => b.classList.toggle("active", b.dataset.src === key));
+    if (isPlaying) startPlayback();
+  });
+});
+
+document.getElementById("wetSlider").addEventListener("input", (e) => {
+  document.getElementById("wetVal").textContent = `${e.target.value}%`;
+  applyMix(false);
+});
+
+document.getElementById("gainSlider").addEventListener("input", (e) => {
+  const v = Number(e.target.value);
+  document.getElementById("gainVal").textContent = `${v > 0 ? "+" : ""}${v} dB`;
+  applyOutputGain(false);
+});
+
+async function handleUserFile(file) {
+  if (!file) return;
+  try {
+    ensureAudioContext();
+    setStatus(`Decoding ${file.name}…`, "loading");
+    const arr = await file.arrayBuffer();
+    customBuffer = await audioCtx.decodeAudioData(arr);
+    customFileName = file.name;
+    const btn = document.getElementById("customSrcBtn");
+    btn.disabled = false;
+    btn.textContent = file.name.length > 20 ? file.name.slice(0, 18) + "…" : file.name;
+    const dropLabel = document.getElementById("dropLabel");
+    dropLabel.textContent = `Loaded local file: ${file.name} (${customBuffer.duration.toFixed(1)}s, ${Math.round(customBuffer.sampleRate / 1000)} kHz) — processed locally in-browser.`;
+    currentSourceKey = "custom";
+    document.querySelectorAll(".src-btn").forEach(b => b.classList.toggle("active", b.dataset.src === "custom"));
+    await startPlayback();
+  } catch (err) {
+    setStatus(`Could not decode audio: ${err.message}`, "error");
+  }
+}
+
+const dropzone = document.getElementById("dropzone");
+const fileInput = document.getElementById("fileInput");
+document.getElementById("browseBtn").addEventListener("click", () => fileInput.click());
+fileInput.addEventListener("change", (e) => handleUserFile(e.target.files[0]));
+dropzone.addEventListener("dragover", (e) => { e.preventDefault(); dropzone.classList.add("dragover"); });
+dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+dropzone.addEventListener("drop", (e) => {
+  e.preventDefault();
+  dropzone.classList.remove("dragover");
+  handleUserFile(e.dataTransfer.files[0]);
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
+  if (e.code === "Space") { e.preventDefault(); togglePlayback(); }
+  else if (e.key.toLowerCase() === "b") { document.getElementById("bypassBtn").click(); }
+  else if (e.key >= "1" && e.key <= "6") { selectChamber(CHAMBERS[Number(e.key) - 1], true); }
+});
+
+/* Initial render */
+selectChamber(CHAMBERS[0], false);
+</script>
+</body>
+</html>

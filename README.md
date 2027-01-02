@@ -2,6 +2,8 @@
 
 **Native 48 kHz 3D Acoustic FDTD Engine in Zero-Dependency CUDA C++ + Six-Chamber CC0 Impulse Response Pack**
 
+**[Live Browser Chamber Auditioner (Web Audio Convolver + Drag-and-Drop Your Own Audio) →](https://irisbrass.github.io/fdtd48/)**
+
 `fdtd48` solves the 3D scalar acoustic wave equation directly on millimeter-scale voxel meshes (`dx = 0.7292 cm`, `fs = 48,000 Hz`, up to `345+ million` voxels on a single 24 GB GPU at `20–24 GVox/s`) with frequency-dependent locally reacting boundaries, in-loop Stokes viscous air absorption, and simultaneous **Stereo ORTF** (`17 cm / 110°` cardioid pair) + **First-Order Ambisonics AmbiX** (`ACN / SN3D: W, Y, Z, X`) virtual microphone capture.
 
 No external C++ libraries beyond the CUDA runtime. Single source file ([`fdtd48.cu`](fdtd48.cu)), pure Python/NumPy/SciPy scene builder & decoder ([`build_scenes.py`](build_scenes.py)), and six ear-verified 24-bit `48 kHz` studio impulse response chambers in [`irs/`](irs/) dedicated to the public domain under **CC0 1.0**.
